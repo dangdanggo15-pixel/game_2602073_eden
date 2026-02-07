@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>에덴의 정원사 (The Gardener of Eden)</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap');
+
+        :root {
+            --mint: #00ffcc;
+            --dark-mint: #004433;
+            --bg: #050a0a;
+            --text: #e0f5f0;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Noto Sans KR', sans-serif;
+            overflow: hidden;
+        }
+
+        /* 배경 및 필터 연출 */
+        #game-screen {
+            position: relative;
+            width: 100vw; height: 100vh;
+            background-size: cover;
+            background-position: center;
+            transition: background-image 1s ease-in-out;
+            display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+        }
+
+        /* 도트 느낌을 위한 스캔라인 효과 */
+        #game-screen::before {
+            content: " ";
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none; z-index: 2;
+        }
+
+        /* UI 레이아웃 */
+        #ui-layer {
+            position: relative; z-index: 10;
+            width: 90%; max-width: 800px;
+            margin-bottom: 30px;
+        }
+
+        /* 상태창 */
+        #stats-bar {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 20px; font-size: 0.85rem;
+            background: rgba(0, 0, 0, 0.7); padding: 10px 20px;
+            border: 1px solid var(--mint); border-radius: 5px;
+            z-index: 20;
+        }
+        .stat-val { color: var(--mint); font-weight: bold; }
+
+        /* 메인 대사창 */
+        #msg-box {
+            background: rgba(5, 15, 15, 0.9);
+            border: 2px solid var(--mint);
+            border-radius: 10px;
+            padding: 25px;
+            min-height: 120px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.2);
+        }
+
+        #name-tag {
+            font-weight: bold; color: #000;
+            background: var(--mint);
+            display: inline-block;
+            padding: 3px 12px; margin-bottom: 10px;
+            font-size: 1rem; border-radius: 3px;
+        }
+
+        #text {
+            font-size: 1.1rem; line-height: 1.7; word-break: keep-all;
+        }
+
+        /* 선택지 버튼 */
+        #choices {
+            display: none; flex-direction: column; gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .choice-btn {
+            background: var(--dark-mint);
+            border: 1px solid var(--mint);
+            color: white; padding: 12px;
+            border-radius: 5px; cursor: pointer;
+            transition: 0.3s; text-align: center;
+        }
+
+        .choice-btn:hover {
+            background: var(--mint); color: #000;
+            box-shadow: 0 0 15px var(--mint);
+        }
+    </style>
+</head>
+<body>
+
+<div id="stats-bar">
+    <span>날짜: <span id="stat-day" class="stat-val">1</span>일차</span>
+    <span>돔 안정도: <span id="stat-stable" class="stat-val">80</span>%</span>
+    <span>포자 농도: <span id="stat-spore" class="stat-val">20</span>%</span>
+</div>
+
+<div id="game-screen">
+    <div id="ui-layer">
+        <div id="choices"></div>
+        <div id="msg-box" onclick="game.next()">
+            <div id="name-tag">SYSTEM</div>
+            <div id="text">데이터 로딩 중...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 게임 데이터 및 상태
+    let state = {
+        day: 1,
+        stable: 80,
+        spore: 20,
+        affinity: 0
+    };
+
+    const script = {
+        "start": {
+            bg: "https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?q=80&w=1000&auto=format&fit=crop", // 임시 민트색 식물 느낌
+            name: "시스템",
+            text: "인류 최후의 보루, 돔 '에덴'에 오신 것을 환영합니다. 당신은 오늘부터 734번 배양실의 관리자입니다.",
+            next: "intro_1"
+        },
+        "intro_1": {
+            name: "나",
+            text: "방호복 너머로 희미한 민트색 빛이 감돈다. 유리벽 밖의 세상은 아름답지만, 들이마시는 순간 폐가 굳어버리는 죽음의 숲이다.",
+            next: "intro_2"
+        },
+        "intro_2": {
+            bg: "https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?q=80&w=1000&auto=format&fit=crop",
+            name: "샘플-734",
+            text: "...안녕...? 새로운... 정원사...?",
+            choices: [
+                { text: "놀라서 뒤로 물러난다. (안정도 중시)", next: "day1_safe", effect: { stable: 5, spore: -5 } },
+                { text: "가까이 다가가 말을 걸어본다. (호기심)", next: "day1_talk", effect: { affinity: 10, spore: 5 } }
+            ]
+        },
+        "day1_safe": {
+            name: "나",
+            text: "기분 탓이겠지. 식물이 말을 할 리가 없어. 나는 매뉴얼대로 소독 버튼을 눌렀다.",
+            next: "day_end"
+        },
+        "day1_talk": {
+            name: "샘플-734",
+            text: "너는... 좋은 냄새가 나. 돔 안의 사람들과는 다른... 젖은 흙 같은 냄새...",
+            next: "day_end"
+        },
+        "day_end": {
+            name: "시스템",
+            text: "1일차 업무 종료. 당신의 선택이 돔의 운명을 바꿀 것입니다.",
+            next: "start" // 일단 루프로 설정 (나중에 시나리오 추가 가능)
+        }
+    };
+
+    const game = {
+        curr: "start",
+        
+        updateStats: function() {
+            document.getElementById('stat-day').innerText = state.day;
+            document.getElementById('stat-stable').innerText = state.stable;
+            document.getElementById('stat-spore').innerText = state.spore;
+        },
+
+        render: function() {
+            const scene = script[this.curr];
+            if (!scene) return;
+
+            document.getElementById('game-screen').style.backgroundImage = `url(${scene.bg})`;
+            document.getElementById('name-tag').innerText = scene.name;
+            document.getElementById('text').innerText = scene.text;
+
+            const choiceDiv = document.getElementById('choices');
+            choiceDiv.innerHTML = "";
+            if (scene.choices) {
+                choiceDiv.style.display = "flex";
+                scene.choices.forEach(c => {
+                    const btn = document.createElement('div');
+                    btn.className = "choice-btn";
+                    btn.innerText = c.text;
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        if (c.effect) {
+                            if (c.effect.stable) state.stable += c.effect.stable;
+                            if (c.effect.spore) state.spore += c.effect.spore;
+                            if (c.effect.affinity) state.affinity += c.effect.affinity;
+                            this.updateStats();
+                        }
+                        this.curr = c.next;
+                        this.render();
+                    };
+                    choiceDiv.appendChild(btn);
+                });
+            } else {
+                choiceDiv.style.display = "none";
+            }
+        },
+
+        next: function() {
+            const scene = script[this.curr];
+            if (scene.choices) return;
+            if (scene.next) {
+                this.curr = scene.next;
+                this.render();
+            }
+        }
+    };
+
+    window.onload = () => {
+        game.updateStats();
+        game.render();
+    };
+</script>
+
+</body>
+</html>
